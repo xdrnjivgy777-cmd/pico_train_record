@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="力训记录">
+  <meta name="theme-color" content="#ffffff">
+  <title>Pico 力训记录</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #1a1917;
+      --text-sub: #7a7870;
+      --text-ph: #b0ada6;
+      --border: #e8e6e0;
+      --radius: 2px;
+      --pad: 16px;
+      --chart-line: rgb(185,160,155);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    input, select, textarea, button {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* ── Loading ── */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+    }
+    .loading-text {
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: var(--text);
+      color: var(--bg);
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      padding: 8px 16px;
+      border-radius: var(--radius);
+      opacity: 0;
+      transition: opacity 180ms, transform 180ms;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 300;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── Setup Page ── */
+    #setup-page {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: none;
+      flex-direction: column;
+      padding: var(--pad);
+      padding-top: 40px;
+      padding-bottom: 40px;
+      max-width: 480px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .setup-logo {
+      font-size: 18px;
+      font-weight: 400;
+      margin-bottom: 36px;
+    }
+    .setup-steps {
+      list-style: none;
+      margin-bottom: 36px;
+    }
+    .setup-steps li {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .step-num {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--text-sub);
+      width: 18px;
+      flex-shrink: 0;
+      padding-top: 3px;
+    }
+    .step-title {
+      font-size: 14px;
+      margin-bottom: 3px;
+    }
+    .step-desc {
+      font-size: 12px;
+      color: var(--text-sub);
+      line-height: 1.7;
+    }
+    .step-desc code {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      background: #f5f4f2;
+      padding: 1px 4px;
+      border-radius: 2px;
+    }
+    .setup-field {
+      margin-bottom: 10px;
+    }
+    .setup-field input {
+      width: 100%;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      transition: border-color 100ms;
+    }
+    .setup-field input:focus {
+      border-bottom-color: var(--text);
+    }
+    .setup-field input::placeholder {
+      color: var(--text-ph);
+    }
+    .setup-err {
+      font-size: 12px;
+      color: #c0392b;
+      min-height: 18px;
+      margin-bottom: 10px;
+    }
+
+    /* ── Buttons ── */
+    .btn-primary {
+      display: block;
+      width: 100%;
+      height: 48px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 14px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      text-align: center;
+      border: none;
+      transition: opacity 100ms;
+    }
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .btn-text {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--text-sub);
+      padding: 0;
+    }
+    .btn-text.danger {
+      color: #c0392b;
+    }
+
+    /* ── App Shell ── */
+    #app {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .tab-content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      position: relative;
+    }
+    .tab-pane {
+      padding: var(--pad);
+      padding-top: 20px;
+      padding-bottom: 88px;
+      display: none;
+      opacity: 0;
+      transition: opacity 100ms;
+    }
+    .tab-pane.active { display: block; }
+    .tab-pane.visible { opacity: 1; }
+
+    /* ── Tab Nav ── */
+    .tab-nav {
+      display: flex;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      flex-shrink: 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px 0;
+      font-size: 11px;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: none;
+      border: none;
+      transition: color 100ms;
+    }
+    .tab-btn.active { color: var(--text); }
+    .tab-icon { font-size: 17px; line-height: 1; }
+
+    /* ── Section helpers ── */
+    .sec {
+      margin-bottom: 28px;
+    }
+    .sec-label {
+      font-size: 12px;
+      color: var(--text-sub);
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+    }
+
+    /* ── Record Tab ── */
+    #record-date {
+      font-family: 'DM Mono', monospace;
+      font-size: 18px;
+      border-bottom: 1px solid var(--border);
+      padding: 4px 0 8px;
+      width: 100%;
+      cursor: pointer;
+      transition: border-color 100ms;
+    }
+    #record-date:focus { border-bottom-color: var(--text); }
+
+    .muscle-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .muscle-btn {
+      padding: 5px 14px;
+      border: 1px solid var(--text);
+      border-radius: var(--radius);
+      font-size: 13px;
+      cursor: pointer;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 100ms, color 100ms;
+    }
+    .muscle-btn.on {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    .ex-group-wrap {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 150ms ease-out;
+    }
+    .ex-group-wrap.open {
+      max-height: 3000px;
+    }
+    .ex-group-label {
+      font-size: 11px;
+      color: var(--text-sub);
+      padding: 8px 0 4px;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: 0.04em;
+    }
+
+    .ex-row {
+      border-bottom: 1px solid var(--border);
+    }
+    .ex-row-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ex-check {
+      width: 16px;
+      height: 16px;
+      border: 1px solid var(--border);
+      border-radius: 1px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 100ms, border-color 100ms;
+    }
+    .ex-check.on {
+      background: var(--text);
+      border-color: var(--text);
+    }
+    .ex-check.on::after {
+      content: '';
+      display: block;
+      width: 8px;
+      height: 5px;
+      border-left: 1.5px solid var(--bg);
+      border-bottom: 1.5px solid var(--bg);
+      transform: rotate(-45deg) translate(0, -1px);
+    }
+    .ex-name {
+      font-size: 14px;
+      flex: 1;
+    }
+    .ex-inputs-wrap {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 150ms ease-out;
+    }
+    .ex-inputs-wrap.open {
+      max-height: 200px;
+    }
+    .ex-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 2fr;
+      gap: 8px;
+      padding: 0 0 12px 26px;
+      align-items: end;
+    }
+    .in-field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .in-field label {
+      font-size: 11px;
+      color: var(--text-sub);
+    }
+    .in-field input {
+      border-bottom: 1px solid var(--border);
+      padding: 4px 0;
+      width: 100%;
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      text-align: right;
+      transition: border-color 100ms;
+    }
+    .in-field input:focus { border-bottom-color: var(--text); }
+    .in-field input::placeholder {
+      color: var(--text-ph);
+      text-align: right;
+    }
+    .in-field input:disabled {
+      color: var(--text-sub);
+    }
+    .in-field.note input {
+      text-align: left;
+      font-family: 'Noto Sans SC', sans-serif;
+    }
+    .in-field.note input::placeholder { text-align: left; }
+
+    .daily-note-input {
+      width: 100%;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+      font-size: 14px;
+      transition: border-color 100ms;
+    }
+    .daily-note-input:focus { border-bottom-color: var(--text); }
+    .daily-note-input::placeholder { color: var(--text-ph); }
+
+    .rec-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .save-status {
+      font-size: 12px;
+      color: var(--text-sub);
+      min-height: 18px;
+    }
+
+    /* ── Calendar Tab ── */
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .cal-month {
+      font-family: 'DM Mono', monospace;
+      font-size: 15px;
+    }
+    .cal-nav-btns {
+      display: flex;
+      gap: 20px;
+    }
+    .cal-nav-btns button {
+      font-size: 20px;
+      cursor: pointer;
+      color: var(--text);
+      line-height: 1;
+      background: none;
+      border: none;
+      padding: 2px 4px;
+    }
+    .cal-stats {
+      margin-bottom: 20px;
+    }
+    .cal-count {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-bottom: 8px;
+    }
+    .cal-count b {
+      font-family: 'DM Mono', monospace;
+      font-weight: 400;
+      color: var(--text);
+    }
+    .muscle-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mtag {
+      font-size: 11px;
+      color: var(--text-sub);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2px 8px;
+    }
+    .mtag b {
+      font-family: 'DM Mono', monospace;
+      font-weight: 400;
+      color: var(--text);
+    }
+    .cal-wdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .cal-wday {
+      font-size: 11px;
+      color: var(--text-sub);
+      padding: 4px 0;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+    }
+    .cal-day {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 0;
+    }
+    .cal-day.clickable { cursor: pointer; }
+    .cal-dnum {
+      font-family: 'DM Mono', monospace;
+      font-size: 14px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      transition: background 100ms, color 100ms;
+    }
+    .cal-day.is-today .cal-dnum { text-decoration: underline; }
+    .cal-day.is-sel .cal-dnum {
+      background: var(--text);
+      color: var(--bg);
+    }
+    .cal-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--text);
+      margin-top: 2px;
+    }
+    .cal-detail {
+      margin-top: 24px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+    }
+    .cal-detail-date {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-bottom: 12px;
+    }
+    .cal-detail-muscles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .detail-mtag {
+      font-size: 11px;
+      background: var(--text);
+      color: var(--bg);
+      border-radius: var(--radius);
+      padding: 2px 8px;
+    }
+    .detail-exs { list-style: none; }
+    .detail-ex {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .detail-ex:last-child { border-bottom: none; }
+    .detail-ex-stats {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--text-sub);
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+    .detail-note {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--text-sub);
+      font-style: italic;
+    }
+
+    /* ── Trend Tab ── */
+    .trend-sel {
+      width: 100%;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+      font-size: 14px;
+      cursor: pointer;
+      margin-bottom: 20px;
+      transition: border-color 100ms;
+    }
+    .trend-sel:focus { border-bottom-color: var(--text); }
+    .range-btns {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .range-btn {
+      padding: 4px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 12px;
+      cursor: pointer;
+      background: var(--bg);
+      color: var(--text-sub);
+      transition: all 100ms;
+    }
+    .range-btn.on {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+    .trend-chart-wrap {
+      position: relative;
+      height: 220px;
+      margin-bottom: 24px;
+    }
+    .trend-empty {
+      height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      color: var(--text-ph);
+      margin-bottom: 24px;
+    }
+    .trend-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .tstat {
+      padding: 12px 8px;
+      text-align: center;
+      border-right: 1px solid var(--border);
+    }
+    .tstat:last-child { border-right: none; }
+    .tstat-label {
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+    .tstat-val {
+      font-family: 'DM Mono', monospace;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading"><div class="loading-text">加载中…</div></div>
+<div id="toast"></div>
+
+<!-- ═══ Setup ═══ -->
+<div id="setup-page">
+  <div class="setup-logo">Pico 力训记录</div>
+  <ol class="setup-steps">
+    <li>
+      <div class="step-num">01</div>
+      <div>
+        <div class="step-title">生成 GitHub Token</div>
+        <div class="step-desc">
+          GitHub → 右上角头像 → Settings → Developer settings →
+          Personal access tokens → Tokens (classic) → Generate new token (classic)<br>
+          Expiration 选 <code>No expiration</code>，Scopes 只勾 <code>gist</code>，复制生成的字符串
+        </div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">02</div>
+      <div>
+        <div class="step-title">粘贴 Token</div>
+        <div class="step-desc">将复制的 <code>ghp_</code> 开头字符串粘贴到下方</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">03</div>
+      <div>
+        <div class="step-title">点击「开始使用」</div>
+        <div class="step-desc">系统自动在你的 Gist 中创建数据文件，Token 仅存在本设备浏览器</div>
+      </div>
+    </li>
+  </ol>
+  <div class="setup-field">
+    <input id="token-input" type="password" placeholder="ghp_xxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="setup-err" id="setup-err"></div>
+  <button class="btn-primary" id="setup-btn">开始使用</button>
+</div>
+
+<!-- ═══ App ═══ -->
+<div id="app">
+  <div class="tab-content">
+
+    <!-- Tab 1: 记录 -->
+    <div id="tab-record" class="tab-pane">
+
+      <div class="sec">
+        <input id="record-date" type="date">
+      </div>
+
+      <div class="sec">
+        <div class="sec-label">训练部位</div>
+        <div class="muscle-btns" id="muscle-btns"></div>
+      </div>
+
+      <div class="sec" id="ex-groups"></div>
+
+      <div class="sec">
+        <div class="sec-label">今日状态</div>
+        <input id="daily-note" class="daily-note-input" type="text" placeholder="一句话记录今天的状态…">
+      </div>
+
+      <div class="rec-actions">
+        <button class="btn-primary" id="save-btn">保存</button>
+        <div class="save-status" id="save-status"></div>
+        <button class="btn-text danger" id="delete-btn" style="display:none">删除本日记录</button>
+      </div>
+    </div>
+
+    <!-- Tab 2: 日历 -->
+    <div id="tab-calendar" class="tab-pane">
+      <div class="cal-head">
+        <div class="cal-month" id="cal-month"></div>
+        <div class="cal-nav-btns">
+          <button id="cal-prev">‹</button>
+          <button id="cal-next">›</button>
+        </div>
+      </div>
+      <div class="cal-stats" id="cal-stats"></div>
+      <div class="cal-wdays">
+        <div class="cal-wday">一</div><div class="cal-wday">二</div>
+        <div class="cal-wday">三</div><div class="cal-wday">四</div>
+        <div class="cal-wday">五</div><div class="cal-wday">六</div>
+        <div class="cal-wday">日</div>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div id="cal-detail" style="display:none"></div>
+    </div>
+
+    <!-- Tab 3: 趋势 -->
+    <div id="tab-trend" class="tab-pane">
+      <select class="trend-sel" id="trend-sel"></select>
+      <div class="range-btns">
+        <button class="range-btn on" data-range="1m">近 1 月</button>
+        <button class="range-btn" data-range="3m">近 3 月</button>
+        <button class="range-btn" data-range="all">全部</button>
+      </div>
+      <div id="trend-chart-area"></div>
+      <div class="trend-stats" id="trend-stats" style="display:none">
+        <div class="tstat">
+          <div class="tstat-label">当前最大</div>
+          <div class="tstat-val" id="stat-max">—</div>
+        </div>
+        <div class="tstat">
+          <div class="tstat-label">首次记录</div>
+          <div class="tstat-val" id="stat-first">—</div>
+        </div>
+        <div class="tstat">
+          <div class="tstat-label">进步幅度</div>
+          <div class="tstat-val" id="stat-prog">—</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="tab-record">
+      <span class="tab-icon">✏</span><span>记录</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-calendar">
+      <span class="tab-icon">◫</span><span>日历</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-trend">
+      <span class="tab-icon">↗</span><span>趋势</span>
+    </button>
+  </nav>
+</div>
+
+<script>
+/* ─────────────────────────────────────────
+   Data Constants
+───────────────────────────────────────── */
+const EXERCISES = {
+  '背':  ['辅助引体向上机','自重引体向上','高位下拉_机械','高位下拉_杠铃','反握下拉_杠铃','划船_机械','划船_杠铃'],
+  '胸':  ['标准俯卧撑','史密斯卧推','卧推_机械','卧推_杠铃','蝴蝶机夹胸'],
+  '臀腿':['杠铃臀推','罗马尼亚硬拉_杠铃','罗马尼亚硬拉_哑铃','直腿硬拉_杠铃','直腿硬拉_哑铃','倒蹬机','哈克深蹲','深蹲_杠铃','腿伸展','腿弯举'],
+  '肩':  ['上举_器械','上举_哑铃','侧举_器械','侧举_哑铃','后举_器械','后举_哑铃'],
+  '手臂':['三头_器械','三头_绳索','二头_器械','二头_哑铃'],
+  '核心':['绳索卷腹','悬挂举腿','平板支撑','死虫式']
+}
+const BW = new Set(['标准俯卧撑','自重引体向上','悬挂举腿','平板支撑','死虫式'])
+const GIST_API = 'https://api.github.com'
+const GIST_FILE = 'workout-data.json'
+
+/* ─────────────────────────────────────────
+   State
+───────────────────────────────────────── */
+let allRecords = []
+let calMonth = new Date()
+let selCalDay = null
+let trendChart = null
+let trendRange = '1m'
+let recordHasData = false  // editing existing record?
+
+/* ─────────────────────────────────────────
+   Utils
+───────────────────────────────────────── */
+function todayStr() {
+  return new Date().toISOString().slice(0, 10)
+}
+function getRecord(d) {
+  return allRecords.find(r => r.date === d) || null
+}
+function pad2(n) { return String(n).padStart(2, '0') }
+function ymd(y, m, d) { return `${y}-${pad2(m)}-${pad2(d)}` }
+
+function toast(msg, ms = 2200) {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.classList.add('show')
+  setTimeout(() => el.classList.remove('show'), ms)
+}
+function hideLoading() {
+  document.getElementById('loading').style.display = 'none'
+}
+
+/* ─────────────────────────────────────────
+   GitHub Gist API
+───────────────────────────────────────── */
+function ghHeaders(token) {
+  return {
+    'Authorization': `token ${token || localStorage.getItem('GIST_TOKEN')}`,
+    'Accept': 'application/vnd.github+json',
+    'Content-Type': 'application/json'
+  }
+}
+
+async function loadFromGist() {
+  const id = localStorage.getItem('GIST_ID')
+  const res = await fetch(`${GIST_API}/gists/${id}`, { headers: ghHeaders() })
+  if (!res.ok) throw new Error(res.status)
+  const data = await res.json()
+  const content = data.files[GIST_FILE]?.content
+  return content ? (JSON.parse(content).records || []) : []
+}
+
+async function saveToGist(records) {
+  const id = localStorage.getItem('GIST_ID')
+  const res = await fetch(`${GIST_API}/gists/${id}`, {
+    method: 'PATCH',
+    headers: ghHeaders(),
+    body: JSON.stringify({
+      files: { [GIST_FILE]: { content: JSON.stringify({ records }, null, 2) } }
+    })
+  })
+  if (!res.ok) throw new Error(res.status)
+}
+
+async function createGist(token) {
+  const res = await fetch(`${GIST_API}/gists`, {
+    method: 'POST',
+    headers: ghHeaders(token),
+    body: JSON.stringify({
+      description: 'Pico Workout Tracker',
+      public: false,
+      files: { [GIST_FILE]: { content: JSON.stringify({ records: [] }, null, 2) } }
+    })
+  })
+  if (!res.ok) throw new Error(res.status)
+  return res.json()
+}
+
+/* ─────────────────────────────────────────
+   Setup
+───────────────────────────────────────── */
+document.getElementById('setup-btn').addEventListener('click', async () => {
+  const token = document.getElementById('token-input').value.trim()
+  const errEl = document.getElementById('setup-err')
+  const btn = document.getElementById('setup-btn')
+  if (!token) { errEl.textContent = '请输入 Token'; return }
+  errEl.textContent = ''
+  btn.disabled = true
+  btn.textContent = '正在验证…'
+  try {
+    const gist = await createGist(token)
+    localStorage.setItem('GIST_TOKEN', token)
+    localStorage.setItem('GIST_ID', gist.id)
+    allRecords = []
+    document.getElementById('setup-page').style.display = 'none'
+    startApp()
+  } catch {
+    errEl.textContent = 'Token 无效或网络错误，请检查后重试'
+    btn.disabled = false
+    btn.textContent = '开始使用'
+  }
+})
+
+/* ─────────────────────────────────────────
+   Init
+───────────────────────────────────────── */
+async function init() {
+  const token = localStorage.getItem('GIST_TOKEN')
+  const gistId = localStorage.getItem('GIST_ID')
+  if (!token || !gistId) {
+    hideLoading()
+    document.getElementById('setup-page').style.display = 'flex'
+    return
+  }
+  try {
+    allRecords = await loadFromGist()
+  } catch {
+    allRecords = []
+    toast('无法加载数据，请检查网络', 3000)
+  }
+  hideLoading()
+  startApp()
+}
+
+function startApp() {
+  const app = document.getElementById('app')
+  app.style.display = 'flex'
+  buildMuscleButtons()
+  buildExerciseGroups()
+  initRecordDate()
+  initTrendSelect()
+  switchTab('tab-record')
+}
+
+/* ─────────────────────────────────────────
+   Tab Navigation
+───────────────────────────────────────── */
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active', 'visible'))
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId))
+  const pane = document.getElementById(tabId)
+  pane.classList.add('active')
+  requestAnimationFrame(() => requestAnimationFrame(() => pane.classList.add('visible')))
+  if (tabId === 'tab-calendar') renderCalendar()
+  if (tabId === 'tab-trend') renderTrend()
+}
+
+document.querySelectorAll('.tab-btn').forEach(b => {
+  b.addEventListener('click', () => switchTab(b.dataset.tab))
+})
+
+/* ─────────────────────────────────────────
+   Record Tab: Build
+───────────────────────────────────────── */
+function buildMuscleButtons() {
+  const cont = document.getElementById('muscle-btns')
+  cont.innerHTML = ''
+  Object.keys(EXERCISES).forEach(muscle => {
+    const btn = document.createElement('button')
+    btn.className = 'muscle-btn'
+    btn.dataset.muscle = muscle
+    btn.textContent = muscle
+    btn.addEventListener('click', () => toggleMuscle(muscle, btn))
+    cont.appendChild(btn)
+  })
+}
+
+function toggleMuscle(muscle, btn) {
+  const isOn = btn.classList.toggle('on')
+  const wrap = document.querySelector(`.ex-group-wrap[data-muscle="${muscle}"]`)
+  if (wrap) {
+    wrap.classList.toggle('open', isOn)
+    if (!isOn) {
+      wrap.querySelectorAll('.ex-check.on').forEach(cb => {
+        cb.classList.remove('on')
+        cb.closest('.ex-row').querySelector('.ex-inputs-wrap').classList.remove('open')
+      })
+    }
+  }
+}
+
+function buildExerciseGroups() {
+  const cont = document.getElementById('ex-groups')
+  cont.innerHTML = ''
+  Object.entries(EXERCISES).forEach(([muscle, list]) => {
+    const wrap = document.createElement('div')
+    wrap.className = 'ex-group-wrap'
+    wrap.dataset.muscle = muscle
+    const label = document.createElement('div')
+    label.className = 'ex-group-label'
+    label.textContent = muscle
+    wrap.appendChild(label)
+    list.forEach(name => {
+      const isBW = BW.has(name)
+      const row = document.createElement('div')
+      row.className = 'ex-row'
+      row.dataset.name = name
+      row.innerHTML = `
+        <div class="ex-row-head">
+          <div class="ex-check"></div>
+          <div class="ex-name">${name}</div>
+        </div>
+        <div class="ex-inputs-wrap">
+          <div class="ex-inputs">
+            <div class="in-field">
+              <label>${isBW ? '重量' : '重量(kg)'}</label>
+              <input data-f="weight" type="${isBW ? 'text' : 'number'}"
+                ${isBW ? 'disabled placeholder="自重"' : 'placeholder="0" min="0" step="0.5"'}>
+            </div>
+            <div class="in-field">
+              <label>次数</label>
+              <input data-f="reps" type="number" placeholder="0" min="0">
+            </div>
+            <div class="in-field">
+              <label>组数</label>
+              <input data-f="sets" type="number" placeholder="0" min="0">
+            </div>
+            <div class="in-field note">
+              <label>备注</label>
+              <input data-f="note" type="text" placeholder="可选">
+            </div>
+          </div>
+        </div>`
+      const head = row.querySelector('.ex-row-head')
+      const check = row.querySelector('.ex-check')
+      const inputsWrap = row.querySelector('.ex-inputs-wrap')
+      head.addEventListener('click', () => {
+        const on = check.classList.toggle('on')
+        inputsWrap.classList.toggle('open', on)
+        if (on) {
+          const fi = inputsWrap.querySelector('[data-f="weight"]:not([disabled]), [data-f="reps"]')
+          fi && fi.focus()
+        }
+      })
+      wrap.appendChild(row)
+    })
+    cont.appendChild(wrap)
+  })
+}
+
+/* ─────────────────────────────────────────
+   Record Tab: Date & Fill
+───────────────────────────────────────── */
+function initRecordDate() {
+  const input = document.getElementById('record-date')
+  input.value = todayStr()
+  fillRecordFor(input.value)
+  input.addEventListener('change', () => fillRecordFor(input.value))
+}
+
+function resetRecord() {
+  document.querySelectorAll('.muscle-btn.on').forEach(b => {
+    b.classList.remove('on')
+    const wrap = document.querySelector(`.ex-group-wrap[data-muscle="${b.dataset.muscle}"]`)
+    if (wrap) wrap.classList.remove('open')
+  })
+  document.querySelectorAll('.ex-check.on').forEach(cb => {
+    cb.classList.remove('on')
+    cb.closest('.ex-row').querySelector('.ex-inputs-wrap').classList.remove('open')
+  })
+  document.querySelectorAll('.ex-inputs input:not([disabled])').forEach(i => i.value = '')
+  document.getElementById('daily-note').value = ''
+}
+
+function fillRecordFor(dateStr) {
+  resetRecord()
+  const rec = getRecord(dateStr)
+  recordHasData = !!rec
+  document.getElementById('delete-btn').style.display = rec ? 'block' : 'none'
+  if (!rec) return
+  rec.muscles.forEach(m => {
+    const btn = document.querySelector(`.muscle-btn[data-muscle="${m}"]`)
+    if (btn) {
+      btn.classList.add('on')
+      const wrap = document.querySelector(`.ex-group-wrap[data-muscle="${m}"]`)
+      if (wrap) wrap.classList.add('open')
+    }
+  })
+  rec.exercises.forEach(ex => {
+    const row = document.querySelector(`.ex-row[data-name="${ex.name}"]`)
+    if (!row) return
+    row.querySelector('.ex-check').classList.add('on')
+    row.querySelector('.ex-inputs-wrap').classList.add('open')
+    const wInput = row.querySelector('[data-f="weight"]')
+    if (!wInput.disabled) wInput.value = ex.weight ?? ''
+    row.querySelector('[data-f="reps"]').value = ex.reps ?? ''
+    row.querySelector('[data-f="sets"]').value = ex.sets ?? ''
+    row.querySelector('[data-f="note"]').value = ex.note ?? ''
+  })
+  document.getElementById('daily-note').value = rec.note || ''
+}
+
+/* ─────────────────────────────────────────
+   Record Tab: Collect & Save
+───────────────────────────────────────── */
+function collectRecord() {
+  const dateStr = document.getElementById('record-date').value
+  const muscles = [...document.querySelectorAll('.muscle-btn.on')].map(b => b.dataset.muscle)
+  const note = document.getElementById('daily-note').value.trim()
+  const exercises = []
+  document.querySelectorAll('.ex-row').forEach(row => {
+    if (!row.querySelector('.ex-check').classList.contains('on')) return
+    const name = row.dataset.name
+    const isBW = BW.has(name)
+    const muscle = Object.keys(EXERCISES).find(m => EXERCISES[m].includes(name))
+    const wVal = row.querySelector('[data-f="weight"]').value
+    const weight = isBW ? null : (parseFloat(wVal) || null)
+    const reps = parseInt(row.querySelector('[data-f="reps"]').value) || null
+    const sets = parseInt(row.querySelector('[data-f="sets"]').value) || null
+    const exNote = row.querySelector('[data-f="note"]').value.trim()
+    exercises.push({ muscle, name, weight, reps, sets, isBodyweight: isBW, note: exNote })
+  })
+  return { id: dateStr, date: dateStr, muscles, note, exercises }
+}
+
+document.getElementById('save-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('save-btn')
+  const status = document.getElementById('save-status')
+  btn.disabled = true
+  status.textContent = '保存中…'
+  const rec = collectRecord()
+  const idx = allRecords.findIndex(r => r.date === rec.date)
+  if (idx >= 0) allRecords[idx] = rec
+  else allRecords.push(rec)
+  allRecords.sort((a, b) => a.date.localeCompare(b.date))
+  try {
+    await saveToGist(allRecords)
+    recordHasData = true
+    document.getElementById('delete-btn').style.display = 'block'
+    status.textContent = ''
+    toast('已保存 ✓')
+  } catch {
+    status.textContent = '保存失败，请重试'
+  }
+  btn.disabled = false
+})
+
+document.getElementById('delete-btn').addEventListener('click', async () => {
+  if (!confirm('确认删除本日训练记录？')) return
+  const dateStr = document.getElementById('record-date').value
+  allRecords = allRecords.filter(r => r.date !== dateStr)
+  const btn = document.getElementById('save-btn')
+  const status = document.getElementById('save-status')
+  btn.disabled = true
+  status.textContent = '删除中…'
+  try {
+    await saveToGist(allRecords)
+    recordHasData = false
+    document.getElementById('delete-btn').style.display = 'none'
+    resetRecord()
+    status.textContent = ''
+    toast('已删除')
+  } catch {
+    status.textContent = '删除失败，请重试'
+  }
+  btn.disabled = false
+})
+
+/* ─────────────────────────────────────────
+   Calendar Tab
+───────────────────────────────────────── */
+function renderCalendar() {
+  const y = calMonth.getFullYear()
+  const m = calMonth.getMonth()
+  document.getElementById('cal-month').textContent = `${y} 年 ${m + 1} 月`
+
+  const monthPfx = `${y}-${pad2(m + 1)}`
+  const monthRecs = allRecords.filter(r => r.date.startsWith(monthPfx))
+
+  // Stats
+  const muscleCounts = {}
+  monthRecs.forEach(r => r.muscles.forEach(mu => { muscleCounts[mu] = (muscleCounts[mu] || 0) + 1 }))
+  const tagsHtml = Object.entries(muscleCounts)
+    .map(([mu, c]) => `<div class="mtag">${mu} <b>${c}</b></div>`).join('')
+  document.getElementById('cal-stats').innerHTML = `
+    <div class="cal-count">本月已训练 <b>${monthRecs.length}</b> 次</div>
+    <div class="muscle-tags">${tagsHtml}</div>`
+
+  // Grid
+  const grid = document.getElementById('cal-grid')
+  grid.innerHTML = ''
+  const todayS = todayStr()
+  const recDates = new Set(monthRecs.map(r => r.date))
+  const daysInMonth = new Date(y, m + 1, 0).getDate()
+  let startDow = new Date(y, m, 1).getDay() - 1
+  if (startDow < 0) startDow = 6
+  for (let i = 0; i < startDow; i++) {
+    grid.appendChild(Object.assign(document.createElement('div'), { className: 'cal-day' }))
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = ymd(y, m + 1, d)
+    const hasRec = recDates.has(ds)
+    const isToday = ds === todayS
+    const isSel = ds === selCalDay
+    const el = document.createElement('div')
+    el.className = `cal-day${hasRec ? ' clickable' : ''}${isToday ? ' is-today' : ''}${isSel ? ' is-sel' : ''}`
+    el.innerHTML = `<div class="cal-dnum">${d}</div>${hasRec ? '<div class="cal-dot"></div>' : ''}`
+    if (hasRec) {
+      el.addEventListener('click', () => {
+        selCalDay = (selCalDay === ds) ? null : ds
+        renderCalendar()
+        const det = document.getElementById('cal-detail')
+        if (selCalDay) showCalDetail(selCalDay)
+        else det.style.display = 'none'
+      })
+    }
+    grid.appendChild(el)
+  }
+
+  // Nav
+  document.getElementById('cal-prev').onclick = () => {
+    calMonth = new Date(y, m - 1, 1)
+    selCalDay = null
+    renderCalendar()
+    document.getElementById('cal-detail').style.display = 'none'
+  }
+  document.getElementById('cal-next').onclick = () => {
+    calMonth = new Date(y, m + 1, 1)
+    selCalDay = null
+    renderCalendar()
+    document.getElementById('cal-detail').style.display = 'none'
+  }
+
+  if (selCalDay) showCalDetail(selCalDay)
+}
+
+function showCalDetail(dateStr) {
+  const rec = getRecord(dateStr)
+  if (!rec) return
+  const det = document.getElementById('cal-detail')
+  det.style.display = 'block'
+  const [y, mo, d] = dateStr.split('-')
+  const mTagsHtml = rec.muscles.map(m => `<div class="detail-mtag">${m}</div>`).join('')
+  const exHtml = rec.exercises.map(ex => {
+    const stats = ex.isBodyweight
+      ? `自重 × ${ex.reps ?? '?'} × ${ex.sets ?? '?'}组`
+      : `${ex.weight ?? '?'}kg × ${ex.reps ?? '?'} × ${ex.sets ?? '?'}组`
+    return `<div class="detail-ex"><span>${ex.name}</span><span class="detail-ex-stats">${stats}</span></div>`
+  }).join('')
+  det.innerHTML = `
+    <div class="cal-detail-date">${y} 年 ${mo} 月 ${d} 日</div>
+    <div class="cal-detail-muscles">${mTagsHtml}</div>
+    <div class="detail-exs">${exHtml}</div>
+    ${rec.note ? `<div class="detail-note">${rec.note}</div>` : ''}`
+}
+
+/* ─────────────────────────────────────────
+   Trend Tab
+───────────────────────────────────────── */
+function initTrendSelect() {
+  const sel = document.getElementById('trend-sel')
+  sel.innerHTML = ''
+  Object.entries(EXERCISES).forEach(([muscle, list]) => {
+    const eligible = list.filter(n => !BW.has(n))
+    if (!eligible.length) return
+    const og = document.createElement('optgroup')
+    og.label = muscle
+    eligible.forEach(name => {
+      const opt = document.createElement('option')
+      opt.value = name
+      opt.textContent = name
+      og.appendChild(opt)
+    })
+    sel.appendChild(og)
+  })
+  sel.addEventListener('change', renderTrend)
+  document.querySelectorAll('.range-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('on'))
+      btn.classList.add('on')
+      trendRange = btn.dataset.range
+      renderTrend()
+    })
+  })
+}
+
+function renderTrend() {
+  const name = document.getElementById('trend-sel').value
+  if (!name) return
+
+  // Build full dataset for this exercise (non-BW only)
+  const fullData = []
+  allRecords.forEach(rec => {
+    const hits = rec.exercises.filter(e => e.name === name && !e.isBodyweight && e.weight != null)
+    if (!hits.length) return
+    fullData.push({ date: rec.date, w: Math.max(...hits.map(e => e.weight)) })
+  })
+  fullData.sort((a, b) => a.date.localeCompare(b.date))
+
+  // Apply range filter
+  let filtered = fullData
+  if (trendRange !== 'all') {
+    const now = new Date()
+    const months = trendRange === '1m' ? 1 : 3
+    const cutoff = new Date(now.getFullYear(), now.getMonth() - months, now.getDate())
+    const cutoffStr = cutoff.toISOString().slice(0, 10)
+    filtered = fullData.filter(p => p.date >= cutoffStr)
+  }
+
+  const area = document.getElementById('trend-chart-area')
+  const statsEl = document.getElementById('trend-stats')
+
+  if (trendChart) { trendChart.destroy(); trendChart = null }
+  area.innerHTML = ''
+
+  if (!filtered.length) {
+    area.className = ''
+    area.innerHTML = '<div class="trend-empty">暂无记录</div>'
+    statsEl.style.display = 'none'
+    return
+  }
+
+  area.className = 'trend-chart-wrap'
+  const canvas = document.createElement('canvas')
+  area.appendChild(canvas)
+
+  trendChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: filtered.map(p => p.date.slice(5)),
+      datasets: [{
+        data: filtered.map(p => p.w),
+        borderColor: 'rgb(185,160,155)',
+        borderWidth: 1.5,
+        pointBackgroundColor: 'rgb(185,160,155)',
+        pointRadius: 4,
+        pointHoverRadius: 5,
+        tension: 0,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1917',
+          titleFont: { family: 'DM Mono', size: 11 },
+          bodyFont: { family: 'DM Mono', size: 12 },
+          callbacks: {
+            title: items => filtered[items[0].dataIndex].date,
+            label: item => `${item.raw} kg`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#e8e6e0', lineWidth: 0.5 },
+          border: { color: '#e8e6e0', width: 0.5 },
+          ticks: { color: '#7a7870', font: { family: 'DM Mono', size: 11 }, maxRotation: 0, maxTicksLimit: 6 }
+        },
+        y: {
+          grid: { color: '#e8e6e0', lineWidth: 0.5 },
+          border: { color: '#e8e6e0', width: 0.5 },
+          ticks: { color: '#7a7870', font: { family: 'DM Mono', size: 11 }, callback: v => v + 'kg' }
+        }
+      }
+    }
+  })
+
+  // Stats from full dataset
+  if (fullData.length) {
+    const maxW = Math.max(...fullData.map(p => p.w))
+    const firstW = fullData[0].w
+    const prog = Math.round((maxW - firstW) / firstW * 100)
+    document.getElementById('stat-max').textContent = maxW + ' kg'
+    document.getElementById('stat-first').textContent = firstW + ' kg'
+    document.getElementById('stat-prog').textContent = (prog >= 0 ? '+' : '') + prog + '%'
+    statsEl.style.display = 'grid'
+  } else {
+    statsEl.style.display = 'none'
+  }
+}
+
+/* ─────────────────────────────────────────
+   Boot
+───────────────────────────────────────── */
+init()
+</script>
+</body>
+</html>
