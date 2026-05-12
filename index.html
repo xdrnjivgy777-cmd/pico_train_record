@@ -681,13 +681,25 @@
     <li>
       <div class="step-num">03</div>
       <div>
+        <div class="step-title">Gist ID（可选）</div>
+        <div class="step-desc">
+          想接入已有记录请填入对应 Gist ID（在 <code>gist.github.com</code> 打开那条 Gist，URL 末尾那串字符）；留空则新建一份
+        </div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">04</div>
+      <div>
         <div class="step-title">点击「开始使用」</div>
-        <div class="step-desc">系统自动在你的 Gist 中创建数据文件，Token 仅存在本设备浏览器</div>
+        <div class="step-desc">Token 和 Gist ID 仅存在本设备浏览器</div>
       </div>
     </li>
   </ol>
   <div class="setup-field">
     <input id="token-input" type="password" placeholder="ghp_xxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="setup-field">
+    <input id="gist-id-input" type="text" placeholder="已有 Gist ID（可留空）" autocomplete="off" spellcheck="false" autocapitalize="off">
   </div>
   <div class="setup-err" id="setup-err"></div>
   <button class="btn-primary" id="setup-btn">开始使用</button>
@@ -891,6 +903,7 @@ async function createGist(token) {
 ───────────────────────────────────────── */
 document.getElementById('setup-btn').addEventListener('click', async () => {
   const token = document.getElementById('token-input').value.trim()
+  const existingId = document.getElementById('gist-id-input').value.trim()
   const errEl = document.getElementById('setup-err')
   const btn = document.getElementById('setup-btn')
   if (!token) { errEl.textContent = '请输入 Token'; return }
@@ -898,14 +911,32 @@ document.getElementById('setup-btn').addEventListener('click', async () => {
   btn.disabled = true
   btn.textContent = '正在验证…'
   try {
-    const gist = await createGist(token)
+    let gistId, records
+    if (existingId) {
+      const res = await fetch(`${GIST_API}/gists/${existingId}`, {
+        headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github+json' }
+      })
+      if (res.status === 404) throw new Error('GIST_NOT_FOUND')
+      if (res.status === 401 || res.status === 403) throw new Error('AUTH')
+      if (!res.ok) throw new Error('HTTP_' + res.status)
+      const data = await res.json()
+      const content = data.files[GIST_FILE]?.content
+      records = content ? (JSON.parse(content).records || []) : []
+      gistId = existingId
+    } else {
+      const gist = await createGist(token)
+      gistId = gist.id
+      records = []
+    }
     localStorage.setItem('GIST_TOKEN', token)
-    localStorage.setItem('GIST_ID', gist.id)
-    allRecords = []
+    localStorage.setItem('GIST_ID', gistId)
+    allRecords = records
     document.getElementById('setup-page').style.display = 'none'
     startApp()
-  } catch {
-    errEl.textContent = 'Token 无效或网络错误，请检查后重试'
+  } catch (e) {
+    if (e.message === 'GIST_NOT_FOUND') errEl.textContent = 'Gist ID 不存在或该 Token 无权访问'
+    else if (e.message === 'AUTH') errEl.textContent = 'Token 无效或权限不足（需 gist scope）'
+    else errEl.textContent = '网络错误或 Token 无效，请检查后重试'
     btn.disabled = false
     btn.textContent = '开始使用'
   }
